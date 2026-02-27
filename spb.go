@@ -465,8 +465,13 @@ func bits(n int) int {
 	return b
 }
 
-// SortSlice - Generic sort.Slice replacement using Sort algorithm
+// SortSlice is a generic sort.Slice replacement using the Sort algorithm.
 func SortSlice[T any](arr []T, less func(i, j int) bool) {
+	Slice(arr, less)
+}
+
+// Slice is a generic sort.Slice replacement using the Sort algorithm.
+func Slice[T any](arr []T, less func(i, j int) bool) {
 	n := len(arr)
 	if n < 2 {
 		return
@@ -1154,6 +1159,79 @@ func siftDownComparable[T Comparable[T]](arr []T, offset, root, size int) {
 func IsSortedComparable[T Comparable[T]](arr []T) bool {
 	for i := 1; i < len(arr); i++ {
 		if arr[i].Compare(arr[i-1]) < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// Search uses binary search to find and return the smallest index i in [0, n)
+// at which f(i) is true, assuming f(i) == true implies f(i+1) == true.
+// If there is no such index, Search returns n.
+func Search(n int, f func(int) bool) int {
+	i, j := 0, n
+	for i < j {
+		h := int(uint(i+j) >> 1)
+		if !f(h) {
+			i = h + 1
+		} else {
+			j = h
+		}
+	}
+	return i
+}
+
+// SearchInts searches for x in a sorted slice of ints and returns the insertion index.
+func SearchInts(a []int, x int) int {
+	i, j := 0, len(a)
+	for i < j {
+		h := int(uint(i+j) >> 1)
+		if a[h] < x {
+			i = h + 1
+		} else {
+			j = h
+		}
+	}
+	return i
+}
+
+// SearchFloat64s searches for x in a sorted slice of float64 and returns the insertion index.
+func SearchFloat64s(a []float64, x float64) int {
+	i, j := 0, len(a)
+	for i < j {
+		h := int(uint(i+j) >> 1)
+		if a[h] < x {
+			i = h + 1
+		} else {
+			j = h
+		}
+	}
+	return i
+}
+
+// SearchStrings searches for x in a sorted slice of strings and returns the insertion index.
+func SearchStrings(a []string, x string) int {
+	i, j := 0, len(a)
+	for i < j {
+		h := int(uint(i+j) >> 1)
+		if a[h] < x {
+			i = h + 1
+		} else {
+			j = h
+		}
+	}
+	return i
+}
+
+// Strings sorts a slice of strings in increasing order.
+func Strings(x []string) {
+	Sort(x)
+}
+
+// StringsAreSorted reports whether x is sorted in increasing order.
+func StringsAreSorted(x []string) bool {
+	for i := 1; i < len(x); i++ {
+		if x[i] < x[i-1] {
 			return false
 		}
 	}

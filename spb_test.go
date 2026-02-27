@@ -58,7 +58,7 @@ func TestSortSlice_NestedStruct(t *testing.T) {
 	}
 
 	// Sort by salary
-	SortSlice(employees, func(i, j int) bool {
+	Slice(employees, func(i, j int) bool {
 		return employees[i].Salary < employees[j].Salary
 	})
 
@@ -67,7 +67,7 @@ func TestSortSlice_NestedStruct(t *testing.T) {
 	}
 
 	// Sort by city
-	SortSlice(employees, func(i, j int) bool {
+	Slice(employees, func(i, j int) bool {
 		return employees[i].Address.City < employees[j].Address.City
 	})
 
@@ -228,5 +228,68 @@ func BenchmarkGoStdSortSlice_NestedStruct(b *testing.B) {
 		sort.Slice(data, func(i, j int) bool {
 			return data[i].Salary < data[j].Salary
 		})
+	}
+}
+
+func TestStrings(t *testing.T) {
+	data := []string{"zebra", "apple", "mango", "banana", "cherry"}
+	Strings(data)
+
+	if !StringsAreSorted(data) {
+		t.Fatalf("expected sorted strings, got: %v", data)
+	}
+}
+
+func TestStringsAreSorted(t *testing.T) {
+	if !StringsAreSorted([]string{"a", "b", "c"}) {
+		t.Fatalf("expected sorted slice to be true")
+	}
+	if StringsAreSorted([]string{"b", "a", "c"}) {
+		t.Fatalf("expected unsorted slice to be false")
+	}
+}
+
+func TestSearch(t *testing.T) {
+	idx := Search(10, func(i int) bool { return i >= 7 })
+	if idx != 7 {
+		t.Fatalf("expected index 7, got %d", idx)
+	}
+
+	idx = Search(10, func(i int) bool { return false })
+	if idx != 10 {
+		t.Fatalf("expected index 10 when predicate always false, got %d", idx)
+	}
+}
+
+func TestSearchInts(t *testing.T) {
+	data := []int{1, 3, 5, 7, 9}
+	if got := SearchInts(data, 5); got != 2 {
+		t.Fatalf("expected 2, got %d", got)
+	}
+	if got := SearchInts(data, 6); got != 3 {
+		t.Fatalf("expected insertion index 3, got %d", got)
+	}
+	if got := SearchInts(data, 10); got != 5 {
+		t.Fatalf("expected insertion index 5, got %d", got)
+	}
+}
+
+func TestSearchFloat64s(t *testing.T) {
+	data := []float64{1.1, 2.2, 4.4, 8.8}
+	if got := SearchFloat64s(data, 4.4); got != 2 {
+		t.Fatalf("expected 2, got %d", got)
+	}
+	if got := SearchFloat64s(data, 3.3); got != 2 {
+		t.Fatalf("expected insertion index 2, got %d", got)
+	}
+}
+
+func TestSearchStrings(t *testing.T) {
+	data := []string{"ant", "cat", "dog", "zebra"}
+	if got := SearchStrings(data, "cat"); got != 1 {
+		t.Fatalf("expected 1, got %d", got)
+	}
+	if got := SearchStrings(data, "cow"); got != 2 {
+		t.Fatalf("expected insertion index 2, got %d", got)
 	}
 }
