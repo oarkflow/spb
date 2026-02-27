@@ -529,6 +529,85 @@ func Slice[T any](arr []T, less func(i, j int) bool) {
 	recursiveSlice(arr, 0, n-1, maxDepth, less)
 }
 
+// SortSliceStable is a generic sort.SliceStable replacement.
+func SortSliceStable[T any](arr []T, less func(i, j int) bool) {
+	SliceStable(arr, less)
+}
+
+// SliceStable is a generic sort.SliceStable replacement.
+func SliceStable[T any](arr []T, less func(i, j int) bool) {
+	n := len(arr)
+	if n < 2 {
+		return
+	}
+
+	// Sort an index map stably, then reorder values in one linear pass.
+	// This keeps comparisons on the original data positions and preserves
+	// equal-key order by always preferring the left side during merge.
+	idx := make([]int, n)
+	tmp := make([]int, n)
+	for i := 0; i < n; i++ {
+		idx[i] = i
+	}
+
+	stableSortIndices[T](idx, tmp, 0, n, less)
+
+	out := make([]T, n)
+	for i, original := range idx {
+		out[i] = arr[original]
+	}
+	copy(arr, out)
+}
+
+func stableSortIndices[T any](idx, tmp []int, lo, hi int, less func(i, j int) bool) {
+	if hi-lo <= 20 {
+		for i := lo + 1; i < hi; i++ {
+			v := idx[i]
+			j := i - 1
+			for j >= lo && less(v, idx[j]) {
+				idx[j+1] = idx[j]
+				j--
+			}
+			idx[j+1] = v
+		}
+		return
+	}
+
+	mid := lo + (hi-lo)/2
+	stableSortIndices[T](idx, tmp, lo, mid, less)
+	stableSortIndices[T](idx, tmp, mid, hi, less)
+
+	// Already in order.
+	if !less(idx[mid], idx[mid-1]) {
+		return
+	}
+
+	i, j, k := lo, mid, lo
+	for i < mid && j < hi {
+		// Pick right only when strictly smaller; otherwise keep left first
+		// to preserve stability.
+		if less(idx[j], idx[i]) {
+			tmp[k] = idx[j]
+			j++
+		} else {
+			tmp[k] = idx[i]
+			i++
+		}
+		k++
+	}
+	for i < mid {
+		tmp[k] = idx[i]
+		i++
+		k++
+	}
+	for j < hi {
+		tmp[k] = idx[j]
+		j++
+		k++
+	}
+	copy(idx[lo:hi], tmp[lo:hi])
+}
+
 func recursiveSlice[T any](arr []T, low, high, depth int, less func(i, j int) bool) {
 	for high-low > 16 {
 		if depth == 0 {

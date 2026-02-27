@@ -129,6 +129,53 @@ func TestSortSlice_TimeStruct(t *testing.T) {
 	}
 }
 
+func TestSliceStable_PreservesOrderForEqualKeys(t *testing.T) {
+	type Item struct {
+		Group string
+		ID    int
+	}
+
+	items := []Item{
+		{Group: "b", ID: 1},
+		{Group: "a", ID: 2},
+		{Group: "b", ID: 3},
+		{Group: "a", ID: 4},
+		{Group: "b", ID: 5},
+	}
+
+	SliceStable(items, func(i, j int) bool {
+		return items[i].Group < items[j].Group
+	})
+
+	if items[0].ID != 2 || items[1].ID != 4 {
+		t.Fatalf("stable ordering for group 'a' not preserved: got IDs %d, %d", items[0].ID, items[1].ID)
+	}
+	if items[2].ID != 1 || items[3].ID != 3 || items[4].ID != 5 {
+		t.Fatalf("stable ordering for group 'b' not preserved: got IDs %d, %d, %d", items[2].ID, items[3].ID, items[4].ID)
+	}
+}
+
+func TestSortSliceStable_Alias(t *testing.T) {
+	type Item struct {
+		Key int
+		ID  int
+	}
+	items := []Item{
+		{Key: 2, ID: 10},
+		{Key: 1, ID: 11},
+		{Key: 2, ID: 12},
+		{Key: 1, ID: 13},
+	}
+
+	SortSliceStable(items, func(i, j int) bool {
+		return items[i].Key < items[j].Key
+	})
+
+	if items[0].ID != 11 || items[1].ID != 13 || items[2].ID != 10 || items[3].ID != 12 {
+		t.Fatalf("SortSliceStable did not preserve stable order: %+v", items)
+	}
+}
+
 func BenchmarkSortSlice_Struct(b *testing.B) {
 	type Person struct {
 		Name string
