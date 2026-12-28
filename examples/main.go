@@ -1,673 +1,291 @@
+// Command examples demonstrates the standard-library sort/slices APIs beside
+// their spb equivalents and runs repeatable microbenchmarks.
 package main
 
 import (
 	"cmp"
 	"fmt"
 	"math/rand"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/oarkflow/spb"
 )
 
-// Convenience functions for common types
-func GoStandardSort[T cmp.Ordered](arr []T) {
-	sort.Slice(arr, func(i, j int) bool {
-		return cmp.Less(arr[i], arr[j])
-	})
+type record struct {
+	Key int
+	Seq int
 }
 
-type SortAlgorithm[T cmp.Ordered] struct {
-	Name string
-	Fn   func([]T)
-}
+type recordsByKey []record
 
-type BenchmarkResult struct {
-	Algorithm string
-	DataType  string
-	Size      int
-	Duration  time.Duration
-	Sorted    bool
-}
-
-func generateData(size int, dataType string) []int {
-	arr := make([]int, size)
-
-	switch dataType {
-	case "random":
-		for i := range arr {
-			arr[i] = rand.Intn(size * 10)
-		}
-	case "sorted":
-		for i := range arr {
-			arr[i] = i
-		}
-	case "reverse":
-		for i := range arr {
-			arr[i] = size - i
-		}
-	case "nearly_sorted":
-		for i := range arr {
-			arr[i] = i
-		}
-		shuffleCount := size / 20
-		for i := 0; i < shuffleCount; i++ {
-			idx1 := rand.Intn(size)
-			idx2 := rand.Intn(size)
-			arr[idx1], arr[idx2] = arr[idx2], arr[idx1]
-		}
-	case "many_duplicates":
-		for i := range arr {
-			arr[i] = rand.Intn(size / 10)
-		}
-	case "few_unique":
-		for i := range arr {
-			arr[i] = rand.Intn(5)
-		}
-	}
-
-	return arr
-}
-
-func copyArray[T any](src []T) []T {
-	dst := make([]T, len(src))
-	copy(dst, src)
-	return dst
-}
-
-func isSorted[T cmp.Ordered](arr []T) bool {
-	for i := 1; i < len(arr); i++ {
-		if cmp.Less(arr[i], arr[i-1]) {
-			return false
-		}
-	}
-	return true
-}
-
-func runBenchmark[T cmp.Ordered](algo SortAlgorithm[T], data []T, dataType string) BenchmarkResult {
-	arr := copyArray(data)
-
-	start := time.Now()
-	algo.Fn(arr)
-	duration := time.Since(start)
-
-	return BenchmarkResult{
-		Algorithm: algo.Name,
-		DataType:  dataType,
-		Size:      len(data),
-		Duration:  duration,
-		Sorted:    isSorted(arr),
-	}
-}
-
-func repeatString(s string, count int) string {
-	result := ""
-	for i := 0; i < count; i++ {
-		result += s
-	}
-	return result
-}
-
-func generateFloat64Data(size int, dataType string) []float64 {
-	arr := make([]float64, size)
-
-	switch dataType {
-	case "random":
-		for i := range arr {
-			arr[i] = rand.Float64() * float64(size*10)
-		}
-	case "sorted":
-		for i := range arr {
-			arr[i] = float64(i) * 1.5
-		}
-	case "reverse":
-		for i := range arr {
-			arr[i] = float64(size-i) * 1.5
-		}
-	case "nearly_sorted":
-		for i := range arr {
-			arr[i] = float64(i) * 1.5
-		}
-		shuffleCount := size / 20
-		for i := 0; i < shuffleCount; i++ {
-			idx1 := rand.Intn(size)
-			idx2 := rand.Intn(size)
-			arr[idx1], arr[idx2] = arr[idx2], arr[idx1]
-		}
-	case "many_duplicates":
-		for i := range arr {
-			arr[i] = float64(rand.Intn(size/10)) * 1.5
-		}
-	case "few_unique":
-		for i := range arr {
-			arr[i] = float64(rand.Intn(5)) * 1.5
-		}
-	}
-
-	return arr
-}
-
-func generateStringData(size int, dataType string) []string {
-	arr := make([]string, size)
-
-	switch dataType {
-	case "random":
-		for i := range arr {
-			arr[i] = fmt.Sprintf("string_%08d", rand.Intn(size*10))
-		}
-	case "sorted":
-		for i := range arr {
-			arr[i] = fmt.Sprintf("string_%08d", i)
-		}
-	case "reverse":
-		for i := range arr {
-			arr[i] = fmt.Sprintf("string_%08d", size-i)
-		}
-	case "nearly_sorted":
-		for i := range arr {
-			arr[i] = fmt.Sprintf("string_%08d", i)
-		}
-		shuffleCount := size / 20
-		for i := 0; i < shuffleCount; i++ {
-			idx1 := rand.Intn(size)
-			idx2 := rand.Intn(size)
-			arr[idx1], arr[idx2] = arr[idx2], arr[idx1]
-		}
-	case "many_duplicates":
-		for i := range arr {
-			arr[i] = fmt.Sprintf("string_%08d", rand.Intn(size/10))
-		}
-	case "few_unique":
-		for i := range arr {
-			arr[i] = fmt.Sprintf("string_%08d", rand.Intn(5))
-		}
-	}
-
-	return arr
-}
+func (r recordsByKey) Len() int           { return len(r) }
+func (r recordsByKey) Less(i, j int) bool { return r[i].Key < r[j].Key }
+func (r recordsByKey) Swap(i, j int)      { r[i], r[j] = r[j], r[i] }
 
 func main() {
-	rand.Seed(time.Now().UnixNano())
-
-	fmt.Println("spb SORT - GENERIC VERSION - ULTIMATE PERFORMANCE BENCHMARK")
-	fmt.Println(repeatString("=", 80))
-	fmt.Println("Sort: Adaptive hybrid algorithm with Go generics")
-	fmt.Println("Testing with: int, float64, string, and time.Time types")
-	fmt.Println(repeatString("=", 80) + "\n")
-
-	// Run examples for all data types
-	runExamples()
-
-	// Run full benchmarks
-	fmt.Println("\n" + repeatString("=", 80))
-	fmt.Println("COMPREHENSIVE BENCHMARKS")
-	fmt.Println(repeatString("=", 80) + "\n")
-
+	showExamples()
 	runBenchmarks()
 }
 
-func runExamples() {
-	fmt.Println("📝 QUICK EXAMPLES - Demonstrating Generic Support")
-	fmt.Println()
+func showExamples() {
+	fmt.Println("sort and slices API examples")
 
-	// Integer example
-	fmt.Println("1️⃣  INTEGER EXAMPLE:")
-	intArr := []int{64, 34, 25, 12, 22, 11, 90, 88, 45, 50, 13, 40, 77, 29}
-	fmt.Printf("   Original: %v\n", intArr)
-	spb.Sort(intArr)
-	fmt.Printf("   Sorted:   %v ✓\n\n", intArr)
+	// Ordered values: standard sort/slices and spb.
+	stdInts := []int{8, 2, 7, 1, 9, 3}
+	spbInts := slices.Clone(stdInts)
+	sort.Ints(stdInts)
+	spb.Ints(spbInts)
+	fmt.Printf("sort.Ints: %v | spb.Ints: %v\n", stdInts, spbInts)
 
-	// Float64 example
-	fmt.Println("2️⃣  FLOAT64 EXAMPLE:")
-	floatArr := []float64{64.5, 34.2, 25.8, 12.1, 22.9, 11.3, 90.7, 88.4}
-	fmt.Printf("   Original: %v\n", floatArr)
-	spb.Sort(floatArr)
-	fmt.Printf("   Sorted:   %v ✓\n\n", floatArr)
+	stdFloats := []float64{3.5, -1, 2.25}
+	spbFloats := slices.Clone(stdFloats)
+	sort.Float64s(stdFloats)
+	spb.Float64s(spbFloats)
+	fmt.Printf("sort.Float64s: %v | spb.Float64s: %v\n", stdFloats, spbFloats)
 
-	// String example
-	fmt.Println("3️⃣  STRING EXAMPLE:")
-	strArr := []string{"zebra", "apple", "mango", "banana", "cherry", "date", "fig"}
-	fmt.Printf("   Original: %v\n", strArr)
-	spb.Sort(strArr)
-	fmt.Printf("   Sorted:   %v ✓\n\n", strArr)
+	stdStrings := []string{"pear", "apple", "orange"}
+	spbStrings := slices.Clone(stdStrings)
+	sort.Strings(stdStrings)
+	spb.Strings(spbStrings)
+	fmt.Printf("sort.Strings: %v | spb.Strings: %v\n", stdStrings, spbStrings)
 
-	// Time.Time example (using Comparable interface)
-	fmt.Println("4️⃣  TIME.TIME EXAMPLE (via Comparable interface):")
-	baseTime := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	timeArr := []spb.TimeComparable{
-		spb.TimeComparable(baseTime.Add(72 * time.Hour)),
-		spb.TimeComparable(baseTime.Add(24 * time.Hour)),
-		spb.TimeComparable(baseTime.Add(96 * time.Hour)),
-		spb.TimeComparable(baseTime.Add(48 * time.Hour)),
-		spb.TimeComparable(baseTime.Add(12 * time.Hour)),
-	}
-	fmt.Println("   Original timestamps:")
-	for i, t := range timeArr {
-		fmt.Printf("     [%d] %s\n", i, time.Time(t).Format("2006-01-02 15:04"))
-	}
-	spb.SortComparable(timeArr)
-	fmt.Println("   Sorted timestamps:")
-	for i, t := range timeArr {
-		fmt.Printf("     [%d] %s\n", i, time.Time(t).Format("2006-01-02 15:04"))
-	}
-	fmt.Printf("   ✓ Correctly sorted\n\n")
+	stdOrdered := []int{5, 1, 4, 2, 3}
+	spbOrdered := slices.Clone(stdOrdered)
+	slices.Sort(stdOrdered)
+	spb.Sort(spbOrdered)
+	fmt.Printf("slices.Sort: %v | spb.Sort: %v\n", stdOrdered, spbOrdered)
 
-	// Custom type example (int-based)
-	type UserID int
-	fmt.Println("5️⃣  CUSTOM TYPE EXAMPLE (UserID based on int):")
-	userIDs := []UserID{1005, 1002, 1008, 1001, 1003, 1007, 1004}
-	fmt.Printf("   Original: %v\n", userIDs)
-	spb.Sort(userIDs)
-	fmt.Printf("   Sorted:   %v ✓\n\n", userIDs)
+	// Comparator-based and stable sorts.
+	stdRecords := []record{{2, 0}, {1, 1}, {2, 2}, {1, 3}}
+	spbRecords := slices.Clone(stdRecords)
+	slices.SortFunc(stdRecords, func(a, b record) int { return cmp.Compare(a.Key, b.Key) })
+	spb.SortFunc(spbRecords, func(a, b record) int { return cmp.Compare(a.Key, b.Key) })
+	fmt.Printf("slices.SortFunc: %v | spb.SortFunc: %v\n", stdRecords, spbRecords)
 
-	// SortSlice example with custom struct
-	type Person struct {
-		Name string
-		Age  int
-	}
-	fmt.Println("6️⃣  SortSLICE EXAMPLE (Custom struct - sort by Age):")
-	people := []Person{
-		{"Alice", 30},
-		{"Bob", 25},
-		{"Charlie", 35},
-		{"Diana", 28},
-		{"Eve", 22},
-	}
-	fmt.Println("   Original:")
-	for _, p := range people {
-		fmt.Printf("     %s (age %d)\n", p.Name, p.Age)
-	}
-	spb.SortSlice(people, func(i, j int) bool {
-		return people[i].Age < people[j].Age
-	})
-	fmt.Println("   Sorted by Age:")
-	for _, p := range people {
-		fmt.Printf("     %s (age %d)\n", p.Name, p.Age)
-	}
-	fmt.Printf("   ✓ Correctly sorted\n\n")
+	stdStable := slices.Clone(stdRecords)
+	spbStable := slices.Clone(stdRecords)
+	slices.SortStableFunc(stdStable, func(a, b record) int { return cmp.Compare(a.Key, b.Key) })
+	spb.SortStableFunc(spbStable, func(a, b record) int { return cmp.Compare(a.Key, b.Key) })
+	fmt.Printf("stable SortFunc: %v | spb stable: %v\n", stdStable, spbStable)
 
-	// SortSlice example - sort by Name
-	fmt.Println("7️⃣  SortSLICE EXAMPLE (Custom struct - sort by Name):")
-	people2 := []Person{
-		{"Zara", 30},
-		{"Alice", 25},
-		{"Mike", 35},
-		{"Bob", 28},
-	}
-	fmt.Println("   Original:")
-	for _, p := range people2 {
-		fmt.Printf("     %s (age %d)\n", p.Name, p.Age)
-	}
-	spb.SortSlice(people2, func(i, j int) bool {
-		return people2[i].Name < people2[j].Name
-	})
-	fmt.Println("   Sorted by Name:")
-	for _, p := range people2 {
-		fmt.Printf("     %s (age %d)\n", p.Name, p.Age)
-	}
-	fmt.Printf("   ✓ Correctly sorted\n\n")
+	// Index comparator, stable index comparator, and sortedness checks.
+	stdByIndex := slices.Clone(stdRecords)
+	spbByIndex := slices.Clone(stdRecords)
+	stdLess := func(i, j int) bool { return stdByIndex[i].Key < stdByIndex[j].Key }
+	spbLess := func(i, j int) bool { return spbByIndex[i].Key < spbByIndex[j].Key }
+	sort.Slice(stdByIndex, stdLess)
+	spb.Slice(spbByIndex, spbLess)
+	fmt.Printf("sort.Slice: %v | spb.Slice: %v\n", stdByIndex, spbByIndex)
 
-	fmt.Println(repeatString("-", 80) + "\n")
+	stdStableByIndex := slices.Clone(stdRecords)
+	spbStableByIndex := slices.Clone(stdRecords)
+	sort.SliceStable(stdStableByIndex, func(i, j int) bool { return stdStableByIndex[i].Key < stdStableByIndex[j].Key })
+	spb.SliceStable(spbStableByIndex, func(i, j int) bool { return spbStableByIndex[i].Key < spbStableByIndex[j].Key })
+	fmt.Printf("sort.SliceStable: %v | spb.SliceStable: %v\n", stdStableByIndex, spbStableByIndex)
+	fmt.Printf("sorted checks: std=%v spb=%v\n", sort.SliceIsSorted(stdByIndex, stdLess), spb.SliceIsSorted(spbByIndex, spbLess))
+
+	// Legacy sort.Interface and its helpers.
+	stdInterface := sort.IntSlice{4, 1, 3, 2}
+	spbInterface := spb.IntSlice{4, 1, 3, 2}
+	sort.Sort(stdInterface)
+	spb.SortInterface(spbInterface)
+	fmt.Printf("sort.Sort: %v | spb.SortInterface: %v\n", stdInterface, spbInterface)
+
+	stdData := recordsByKey{{3, 0}, {1, 1}, {2, 2}}
+	spbData := recordsByKey{{3, 0}, {1, 1}, {2, 2}}
+	sort.Stable(stdData)
+	spb.Stable(spbData)
+	fmt.Printf("sort.Stable: %v | spb.Stable: %v\n", stdData, spbData)
+	fmt.Printf("interface sorted checks: std=%v spb=%v\n", sort.IsSorted(stdData), spb.IsSortedInterface(spbData))
+
+	stdReverseData := sort.IntSlice{1, 2, 3}
+	spbReverseData := spb.IntSlice{1, 2, 3}
+	stdReverse := sort.Reverse(stdReverseData)
+	spbReverse := spb.Reverse(spbReverseData)
+	sort.Sort(stdReverse)
+	spb.SortInterface(spbReverse)
+	fmt.Printf("reverse order: std=%v | spb=%v\n", stdReverseData, spbReverseData)
+
+	// Binary search and three-way Find.
+	values := []int{1, 3, 5, 7, 9}
+	fmt.Printf("search 6 insertion index: std=%d spb=%d\n", sort.SearchInts(values, 6), spb.SearchInts(values, 6))
+	fmt.Printf("search helper checks: ints=%v/%v floats=%d/%d strings=%d/%d generic=%d/%d\n",
+		sort.IntsAreSorted(values), spb.IntsAreSorted(values),
+		sort.SearchFloat64s([]float64{1, 3, 5}, 4), spb.SearchFloat64s([]float64{1, 3, 5}, 4),
+		sort.SearchStrings([]string{"a", "c", "e"}, "d"), spb.SearchStrings([]string{"a", "c", "e"}, "d"),
+		sort.Search(len(values), func(i int) bool { return values[i] >= 6 }), spb.Search(len(values), func(i int) bool { return values[i] >= 6 }))
+	fmt.Printf("typed wrapper searches: int=%d/%d float=%d/%d string=%d/%d\n",
+		sort.IntSlice(values).Search(6), spb.IntSlice(values).Search(6),
+		sort.Float64Slice{1, 3, 5}.Search(4), spb.Float64Slice{1, 3, 5}.Search(4),
+		sort.StringSlice{"a", "c", "e"}.Search("d"), spb.StringSlice{"a", "c", "e"}.Search("d"))
+	stdIndex, stdFound := sort.Find(len(values), func(i int) int { return cmp.Compare(7, values[i]) })
+	spbIndex, spbFound := spb.Find(len(values), func(i int) int { return cmp.Compare(7, values[i]) })
+	fmt.Printf("find 7: std=(%d,%v) spb=(%d,%v)\n", stdIndex, stdFound, spbIndex, spbFound)
+
+	// slices sortedness and search helpers.
+	fmt.Printf("slices sorted: std=%v spb=%v; comparator sorted: std=%v spb=%v\n",
+		slices.IsSorted(values), spb.IsSorted(values),
+		slices.IsSortedFunc(stdRecords, func(a, b record) int { return cmp.Compare(a.Key, b.Key) }),
+		spb.IsSortedFunc(spbRecords, func(a, b record) int { return cmp.Compare(a.Key, b.Key) }))
+}
+
+type benchmarkCase struct {
+	name string
+	std  func([]int)
+	fast func([]int)
 }
 
 func runBenchmarks() {
-	sizes := []int{1000, 5000, 10000}
-	dataTypes := []string{"random", "sorted", "reverse", "nearly_sorted", "many_duplicates", "few_unique"}
+	const n = 4096
+	patterns := map[string][]int{
+		"random":     makeData(n, "random"),
+		"sorted":     makeData(n, "sorted"),
+		"reverse":    makeData(n, "reverse"),
+		"duplicates": makeData(n, "duplicates"),
+	}
+	cases := []benchmarkCase{
+		{"slices.Sort / spb.Sort", func(x []int) { slices.Sort(x) }, func(x []int) { spb.Sort(x) }},
+		{"sort.Ints / spb.Ints", sort.Ints, spb.Ints},
+		{"sort.Slice / spb.Slice", func(x []int) { sort.Slice(x, func(i, j int) bool { return x[i] < x[j] }) }, func(x []int) { spb.Slice(x, func(i, j int) bool { return x[i] < x[j] }) }},
+		{"SliceStable / spb", func(x []int) { sort.SliceStable(x, func(i, j int) bool { return x[i] < x[j] }) }, func(x []int) { spb.SliceStable(x, func(i, j int) bool { return x[i] < x[j] }) }},
+		{"sort.Sort / spb", func(x []int) { sort.Sort(sort.IntSlice(x)) }, func(x []int) { spb.SortInterface(spb.IntSlice(x)) }},
+		{"sort.Stable / spb", func(x []int) { sort.Stable(sort.IntSlice(x)) }, func(x []int) { spb.Stable(spb.IntSlice(x)) }},
+	}
 
-	// Benchmark integers
-	fmt.Println("🔢 INTEGER BENCHMARKS")
-	benchmarkType("int", sizes, dataTypes)
-
-	// Benchmark float64
-	fmt.Println("\n💫 FLOAT64 BENCHMARKS")
-	benchmarkTypeFloat64(sizes, dataTypes)
-
-	// Benchmark strings
-	fmt.Println("\n📝 STRING BENCHMARKS")
-	benchmarkTypeString(sizes, dataTypes)
-
-	// Benchmark time.Time
-	fmt.Println("\n⏰ TIME.TIME BENCHMARKS")
-	benchmarkTypeTime(sizes, dataTypes)
-
-	// Benchmark SortSlice vs sort.Slice
-	fmt.Println("\n🎯 SortSLICE vs SORT.SLICE BENCHMARKS")
-	benchmarkSliceComparison(sizes, dataTypes)
+	fmt.Printf("\nBenchmarks (n=%d, input copy excluded, median of repeated batches)\n", n)
+	fmt.Printf("%-18s %-12s %12s %12s %10s\n", "API", "input", "standard", "spb", "spb speedup")
+	for pattern, base := range patterns {
+		for _, c := range cases {
+			std := benchmarkSort(base, c.std)
+			fast := benchmarkSort(base, c.fast)
+			if !std.sorted || !fast.sorted {
+				panic("benchmark sort returned unsorted data")
+			}
+			factor := float64(std.ns) / float64(fast.ns)
+			fmt.Printf("%-18s %-12s %9.1f µs %9.1f µs %9.2fx\n", c.name, pattern, float64(std.ns)/1000, float64(fast.ns)/1000, factor)
+		}
+	}
+	runOrderedTypeBenchmarks(n)
+	runComparatorBenchmarks(n)
+	fmt.Println("Speedup above 1.00x means spb was faster for that run; results depend on Go version and hardware.")
 }
 
-func benchmarkType(_ string, sizes []int, dataTypes []string) {
-	algorithms := []SortAlgorithm[int]{
-		{"Sort", spb.Sort[int]},
-		{"Go Standard", GoStandardSort[int]},
+func runOrderedTypeBenchmarks(n int) {
+	fmt.Printf("\nGeneric ordered types (n=%d, random input)\n", n)
+	ints := makeData(n, "random")
+	floats := make([]float64, n)
+	strings := make([]string, n)
+	for i, v := range ints {
+		floats[i] = float64(v)
+		strings[i] = fmt.Sprintf("k%08d", v)
 	}
-	var spbWins, goWins, totalTests int
-	for _, dataType := range dataTypes {
-		fmt.Printf("\n  Dataset: %s\n", dataType)
-
-		for _, size := range sizes {
-			data := generateData(size, dataType)
-
-			var spbResult, goResult BenchmarkResult
-
-			for _, algo := range algorithms {
-				result := runBenchmark(algo, data, dataType)
-
-				if algo.Name == "Sort" {
-					spbResult = result
-				}
-				if algo.Name == "Go Standard" {
-					goResult = result
-				}
-			}
-
-			totalTests++
-			if spbResult.Duration < goResult.Duration && spbResult.Sorted {
-				spbWins++
-			} else if goResult.Sorted {
-				goWins++
-			}
-
-			ratio := float64(goResult.Duration) / float64(spbResult.Duration)
-			winner := "Sort"
-			if goResult.Duration < spbResult.Duration {
-				ratio = float64(spbResult.Duration) / float64(goResult.Duration)
-				winner = "Go Std"
-			}
-
-			fmt.Printf("    Size %5d: Winner=%-10s (%.2fx faster)\n", size, winner, ratio)
-		}
-	}
-
-	fmt.Printf("\n  Summary: Sort %d wins, Go Standard %d wins (%.1f%% win rate)\n",
-		spbWins, goWins, float64(spbWins)/float64(totalTests)*100)
+	benchOrderedPair("float64", floats, func(x []float64) { slices.Sort(x) }, func(x []float64) { spb.Sort(x) })
+	benchOrderedPair("string", strings, func(x []string) { slices.Sort(x) }, func(x []string) { spb.Sort(x) })
 }
 
-func benchmarkTypeFloat64(sizes []int, dataTypes []string) {
-	algorithms := []SortAlgorithm[float64]{
-		{"Sort", spb.Sort[float64]},
-		{"Go Standard", GoStandardSort[float64]},
-	}
-
-	spbWins := 0
-	goWins := 0
-	totalTests := 0
-
-	for _, dataType := range dataTypes {
-		fmt.Printf("\n  Dataset: %s\n", dataType)
-
-		for _, size := range sizes {
-			data := generateFloat64Data(size, dataType)
-
-			var spbResult, goResult BenchmarkResult
-
-			for _, algo := range algorithms {
-				result := runBenchmark(algo, data, dataType)
-
-				if algo.Name == "Sort" {
-					spbResult = result
-				}
-				if algo.Name == "Go Standard" {
-					goResult = result
-				}
-			}
-
-			totalTests++
-			if spbResult.Duration < goResult.Duration && spbResult.Sorted {
-				spbWins++
-			} else if goResult.Sorted {
-				goWins++
-			}
-
-			ratio := float64(goResult.Duration) / float64(spbResult.Duration)
-			winner := "Sort"
-			if goResult.Duration < spbResult.Duration {
-				ratio = float64(spbResult.Duration) / float64(goResult.Duration)
-				winner = "Go Std"
-			}
-
-			fmt.Printf("    Size %5d: Winner=%-10s (%.2fx faster)\n", size, winner, ratio)
-		}
-	}
-
-	fmt.Printf("\n  Summary: Sort %d wins, Go Standard %d wins (%.1f%% win rate)\n",
-		spbWins, goWins, float64(spbWins)/float64(totalTests)*100)
+func benchOrderedPair[T cmp.Ordered](name string, base []T, std, fast func([]T)) {
+	stdTime, stdOK := benchmarkOrdered(base, std)
+	fastTime, fastOK := benchmarkOrdered(base, fast)
+	fmt.Printf("%-18s standard=%8.1f µs spb=%8.1f µs speedup=%5.2fx valid=%v/%v\n",
+		name, float64(stdTime)/1000, float64(fastTime)/1000,
+		float64(stdTime)/float64(fastTime), stdOK, fastOK)
 }
 
-func benchmarkTypeString(sizes []int, dataTypes []string) {
-	algorithms := []SortAlgorithm[string]{
-		{"Sort", spb.Sort[string]},
-		{"Go Standard", GoStandardSort[string]},
-	}
-
-	spbWins := 0
-	goWins := 0
-	totalTests := 0
-
-	for _, dataType := range dataTypes {
-		fmt.Printf("\n  Dataset: %s\n", dataType)
-
-		for _, size := range sizes {
-			data := generateStringData(size, dataType)
-
-			var spbResult, goResult BenchmarkResult
-
-			for _, algo := range algorithms {
-				result := runBenchmark(algo, data, dataType)
-
-				if algo.Name == "Sort" {
-					spbResult = result
-				}
-				if algo.Name == "Go Standard" {
-					goResult = result
-				}
-			}
-
-			totalTests++
-			if spbResult.Duration < goResult.Duration && spbResult.Sorted {
-				spbWins++
-			} else if goResult.Sorted {
-				goWins++
-			}
-
-			ratio := float64(goResult.Duration) / float64(spbResult.Duration)
-			winner := "Sort"
-			if goResult.Duration < spbResult.Duration {
-				ratio = float64(spbResult.Duration) / float64(goResult.Duration)
-				winner = "Go Std"
-			}
-
-			fmt.Printf("    Size %5d: Winner=%-10s (%.2fx faster)\n", size, winner, ratio)
+func benchmarkOrdered[T cmp.Ordered](base []T, sortFn func([]T)) (int64, bool) {
+	const rounds, batch = 7, 15
+	timings := make([]int64, rounds)
+	var sorted bool
+	for r := range timings {
+		work := make([][]T, batch)
+		for i := range work {
+			work[i] = slices.Clone(base)
 		}
+		start := time.Now()
+		for _, data := range work {
+			sortFn(data)
+		}
+		timings[r] = time.Since(start).Nanoseconds() / batch
+		sorted = spb.IsSorted(work[len(work)-1])
 	}
-
-	fmt.Printf("\n  Summary: Sort %d wins, Go Standard %d wins (%.1f%% win rate)\n",
-		spbWins, goWins, float64(spbWins)/float64(totalTests)*100)
+	slices.Sort(timings)
+	return timings[len(timings)/2], sorted
 }
 
-func benchmarkTypeTime(sizes []int, dataTypes []string) {
-	spbWins := 0
-	goWins := 0
-	totalTests := 0
-
-	for _, dataType := range dataTypes {
-		fmt.Printf("\n  Dataset: %s\n", dataType)
-
-		for _, size := range sizes {
-			data := generateTimeComparableData(size, dataType)
-
-			// Sort benchmark
-			spbData := copyArray(data)
-			spbStart := time.Now()
-			spb.SortComparable(spbData)
-			spbDuration := time.Since(spbStart)
-			Sorted := spb.IsSortedComparable(spbData)
-
-			// Go Standard benchmark
-			goData := copyArray(data)
-			goStart := time.Now()
-			sort.Slice(goData, func(i, j int) bool {
-				return goData[i].Compare(goData[j]) < 0
-			})
-			goDuration := time.Since(goStart)
-			goSorted := spb.IsSortedComparable(goData)
-
-			totalTests++
-			if spbDuration < goDuration && Sorted {
-				spbWins++
-			} else if goSorted {
-				goWins++
-			}
-
-			ratio := float64(goDuration) / float64(spbDuration)
-			winner := "Sort"
-			if goDuration < spbDuration {
-				ratio = float64(spbDuration) / float64(goDuration)
-				winner = "Go Std"
-			}
-
-			fmt.Printf("    Size %5d: Winner=%-10s (%.2fx faster)\n", size, winner, ratio)
-		}
+func runComparatorBenchmarks(n int) {
+	base := make([]record, n)
+	ints := makeData(n, "random")
+	for i, v := range ints {
+		base[i] = record{Key: v, Seq: i}
 	}
-
-	fmt.Printf("\n  Summary: Sort %d wins, Go Standard %d wins (%.1f%% win rate)\n",
-		spbWins, goWins, float64(spbWins)/float64(totalTests)*100)
+	compare := func(a, b record) int { return cmp.Compare(a.Key, b.Key) }
+	std, stdOK := benchmarkRecords(base, func(x []record) { slices.SortFunc(x, compare) })
+	fast, fastOK := benchmarkRecords(base, func(x []record) { spb.SortFunc(x, compare) })
+	fmt.Printf("\nComparator sort (record, n=%d): standard=%8.1f µs spb=%8.1f µs speedup=%5.2fx valid=%v/%v\n",
+		n, float64(std)/1000, float64(fast)/1000, float64(std)/float64(fast), stdOK, fastOK)
 }
 
-func generateTimeComparableData(size int, dataType string) []spb.TimeComparable {
-	arr := make([]spb.TimeComparable, size)
-	baseTime := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-
-	switch dataType {
-	case "random":
-		for i := range arr {
-			arr[i] = spb.TimeComparable(baseTime.Add(time.Duration(rand.Intn(size*86400)) * time.Second))
+func benchmarkRecords(base []record, sortFn func([]record)) (int64, bool) {
+	const rounds, batch = 7, 15
+	timings := make([]int64, rounds)
+	var sorted bool
+	compare := func(a, b record) int { return cmp.Compare(a.Key, b.Key) }
+	for r := range timings {
+		work := make([][]record, batch)
+		for i := range work {
+			work[i] = slices.Clone(base)
 		}
-	case "sorted":
-		for i := range arr {
-			arr[i] = spb.TimeComparable(baseTime.Add(time.Duration(i*3600) * time.Second))
+		start := time.Now()
+		for _, data := range work {
+			sortFn(data)
 		}
-	case "reverse":
-		for i := range arr {
-			arr[i] = spb.TimeComparable(baseTime.Add(time.Duration((size-i)*3600) * time.Second))
-		}
-	case "nearly_sorted":
-		for i := range arr {
-			arr[i] = spb.TimeComparable(baseTime.Add(time.Duration(i*3600) * time.Second))
-		}
-		shuffleCount := size / 20
-		for i := 0; i < shuffleCount; i++ {
-			idx1 := rand.Intn(size)
-			idx2 := rand.Intn(size)
-			arr[idx1], arr[idx2] = arr[idx2], arr[idx1]
-		}
-	case "many_duplicates":
-		for i := range arr {
-			arr[i] = spb.TimeComparable(baseTime.Add(time.Duration(rand.Intn(size/10)*3600) * time.Second))
-		}
-	case "few_unique":
-		for i := range arr {
-			arr[i] = spb.TimeComparable(baseTime.Add(time.Duration(rand.Intn(5)*86400) * time.Second))
-		}
+		timings[r] = time.Since(start).Nanoseconds() / batch
+		sorted = spb.IsSortedFunc(work[len(work)-1], compare)
 	}
-
-	return arr
+	slices.Sort(timings)
+	return timings[len(timings)/2], sorted
 }
 
-func benchmarkSliceComparison(sizes []int, dataTypes []string) {
-	type Person struct {
-		Name string
-		Age  int
+type benchResult struct {
+	ns     int64
+	sorted bool
+}
+
+func benchmarkSort(base []int, sortFn func([]int)) benchResult {
+	var last []int
+	const rounds, batch = 7, 15
+	timings := make([]int64, rounds)
+	for r := 0; r < rounds; r++ {
+		work := make([][]int, batch)
+		for i := range work {
+			work[i] = append([]int(nil), base...)
+		}
+		start := time.Now()
+		for _, data := range work {
+			sortFn(data)
+		}
+		timings[r] = time.Since(start).Nanoseconds() / batch
+		last = work[len(work)-1]
 	}
+	slices.Sort(timings)
+	return benchResult{ns: timings[len(timings)/2], sorted: spb.IsSorted(last)}
+}
 
-	spbWins := 0
-	goWins := 0
-	totalTests := 0
-
-	for _, dataType := range dataTypes {
-		fmt.Printf("\n  Dataset: %s (Custom Struct)\n", dataType)
-
-		for _, size := range sizes {
-			// Generate data
-			people := make([]Person, size)
-			for i := range people {
-				switch dataType {
-				case "random":
-					people[i] = Person{Name: fmt.Sprintf("Person%d", rand.Intn(size*10)), Age: rand.Intn(100)}
-				case "sorted":
-					people[i] = Person{Name: fmt.Sprintf("Person%08d", i), Age: i}
-				case "reverse":
-					people[i] = Person{Name: fmt.Sprintf("Person%08d", size-i), Age: size - i}
-				case "nearly_sorted":
-					people[i] = Person{Name: fmt.Sprintf("Person%08d", i), Age: i}
-				case "many_duplicates":
-					people[i] = Person{Name: fmt.Sprintf("Person%d", rand.Intn(size/10)), Age: rand.Intn(10)}
-				case "few_unique":
-					people[i] = Person{Name: fmt.Sprintf("Person%d", rand.Intn(5)), Age: rand.Intn(5)}
-				}
-			}
-
-			// Shuffle for nearly_sorted
-			if dataType == "nearly_sorted" {
-				shuffleCount := size / 20
-				for i := 0; i < shuffleCount; i++ {
-					idx1 := rand.Intn(size)
-					idx2 := rand.Intn(size)
-					people[idx1], people[idx2] = people[idx2], people[idx1]
-				}
-			}
-
-			// Benchmark SortSlice
-			spbData := copyArray(people)
-			spbStart := time.Now()
-			spb.SortSlice(spbData, func(i, j int) bool {
-				return spbData[i].Age < spbData[j].Age
-			})
-			spbDuration := time.Since(spbStart)
-
-			// Verify sorted
-			Sorted := true
-			for i := 1; i < len(spbData); i++ {
-				if spbData[i].Age < spbData[i-1].Age {
-					Sorted = false
-					break
-				}
-			}
-
-			// Benchmark Go sort.Slice
-			goData := copyArray(people)
-			goStart := time.Now()
-			sort.Slice(goData, func(i, j int) bool {
-				return goData[i].Age < goData[j].Age
-			})
-			goDuration := time.Since(goStart)
-
-			// Verify sorted
-			goSorted := true
-			for i := 1; i < len(goData); i++ {
-				if goData[i].Age < goData[i-1].Age {
-					goSorted = false
-					break
-				}
-			}
-
-			totalTests++
-			if spbDuration < goDuration && Sorted {
-				spbWins++
-			} else if goSorted {
-				goWins++
-			}
-
-			ratio := float64(goDuration) / float64(spbDuration)
-			winner := "SortSlice"
-			if goDuration < spbDuration {
-				ratio = float64(spbDuration) / float64(goDuration)
-				winner = "sort.Slice"
-			}
-
-			fmt.Printf("    Size %5d: Winner=%-15s (%.2fx faster)\n", size, winner, ratio)
+func makeData(n int, pattern string) []int {
+	x := make([]int, n)
+	r := rand.New(rand.NewSource(20261228))
+	for i := range x {
+		switch pattern {
+		case "random":
+			x[i] = r.Intn(n * 8)
+		case "sorted":
+			x[i] = i
+		case "reverse":
+			x[i] = n - i
+		case "duplicates":
+			x[i] = r.Intn(16)
 		}
 	}
-
-	fmt.Printf("\n  Summary: SortSlice %d wins, sort.Slice %d wins (%.1f%% win rate)\n",
-		spbWins, goWins, float64(spbWins)/float64(totalTests)*100)
+	return x
 }

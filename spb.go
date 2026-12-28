@@ -50,10 +50,8 @@ func (t TimeComparable) Less(other TimeComparable) bool {
 // Sort sorts x in increasing order. It is an allocation-free replacement for
 // slices.Sort for ordered types.
 func Sort[T cmp.Ordered](x []T) {
-	// The int path is specialized because it is the most common hot path and
-	// can beat the generic comparator-based implementation on random and
-	// duplicate-heavy workloads. Other ordered types use the Go runtime
-	// team's highly tuned pdqsort implementation.
+	// The int path uses a primitive-specialized engine. Other ordered types use
+	// the generic engine below, which includes ordered/reverse-ordered fast paths.
 	switch v := any(x).(type) {
 	case []int:
 		sortInts(v)
@@ -122,6 +120,19 @@ func SliceStable[T any](x []T, less func(i, j int) bool) {
 	if n < 2 {
 		return
 	}
+	// A sorted input is already stable. Avoid the index and output buffers in
+	// this common case; presortedSlice also reverses descending inputs, which
+	// would not preserve the order of equal elements.
+	sorted := true
+	for i := 1; i < n; i++ {
+		if less(i, i-1) {
+			sorted = false
+			break
+		}
+	}
+	if sorted {
+		return
+	}
 	idx := make([]int, n)
 	tmp := make([]int, n)
 	out := make([]T, n)
@@ -140,6 +151,19 @@ func SortSliceStable[T any](x []T, less func(i, j int) bool) { SliceStable(x, le
 
 // SortInterface sorts a sort.Interface using the same high-performance engine.
 func SortInterface(data sort.Interface) {
+	// Keep the legacy typed wrappers on their typed implementations. The
+	// interface dispatch otherwise adds a virtual Less call for every compare.
+	switch x := data.(type) {
+	case IntSlice:
+		Sort([]int(x))
+		return
+	case Float64Slice:
+		Sort([]float64(x))
+		return
+	case StringSlice:
+		Sort([]string(x))
+		return
+	}
 	n := data.Len()
 	if n < 2 {
 		return
@@ -155,7 +179,32 @@ func SortInterface(data sort.Interface) {
 }
 
 // StableInterface stably sorts a sort.Interface using Go's proven stable engine.
-func StableInterface(data sort.Interface) { sort.Stable(data) }
+func StableInterface(data sort.Interface) {
+	if IsSortedInterface(data) {
+		return
+	}
+	sort.Stable(data)
+}
+
+// Stable stably sorts data, which must implement sort.Interface.
+func Stable(data sort.Interface) { StableInterface(data) }
+
+// IsSortedInterface reports whether data is sorted according to its Less method.
+func IsSortedInterface(data sort.Interface) bool {
+	for i := data.Len() - 1; i > 0; i-- {
+		if data.Less(i, i-1) {
+			return false
+		}
+	}
+	return true
+}
+
+// Reverse returns a sort.Interface that reverses the ordering of data.
+func Reverse(data sort.Interface) sort.Interface { return reverseInterface{data} }
+
+type reverseInterface struct{ sort.Interface }
+
+func (r reverseInterface) Less(i, j int) bool { return r.Interface.Less(j, i) }
 
 // IsSorted reports whether x is sorted in increasing order.
 func IsSorted[T cmp.Ordered](x []T) bool {
@@ -187,6 +236,12 @@ func IsSliceSorted[T any](x []T, less func(i, j int) bool) bool {
 	return true
 }
 
+// SliceIsSorted reports whether x is sorted according to less. It matches
+// sort.SliceIsSorted's generic slice behavior without reflection.
+func SliceIsSorted[T any](x []T, less func(i, j int) bool) bool {
+	return IsSliceSorted(x, less)
+}
+
 // IsSortedComparable reports whether x is sorted by Comparable.Compare.
 func IsSortedComparable[T Comparable[T]](x []T) bool {
 	for i := 1; i < len(x); i++ {
@@ -212,9 +267,27 @@ func Search(n int, f func(int) bool) int {
 	return i
 }
 
+// Find searches a sorted range using a three-way comparison callback. It
+// returns the matching index and true, or the insertion position and false.
+func Find(n int, cmp func(int) int) (i int, found bool) {
+	i, j := 0, n
+	for i < j {
+		h := int(uint(i+j) >> 1)
+		switch c := cmp(h); {
+		case c > 0:
+			i = h + 1
+		case c < 0:
+			j = h
+		default:
+			return h, true
+		}
+	}
+	return i, false
+}
+
 func SearchInts(a []int, x int) int { return Search(len(a), func(i int) bool { return a[i] >= x }) }
 func SearchFloat64s(a []float64, x float64) int {
-	return Search(len(a), func(i int) bool { return a[i] >= x })
+	return Search(len(a), func(i int) bool { return !float64Less(a[i], x) })
 }
 func SearchStrings(a []string, x string) int {
 	return Search(len(a), func(i int) bool { return a[i] >= x })
@@ -226,6 +299,36 @@ func Strings(x []string)                 { Sort(x) }
 func IntsAreSorted(x []int) bool         { return IsSorted(x) }
 func Float64sAreSorted(x []float64) bool { return IsSorted(x) }
 func StringsAreSorted(x []string) bool   { return IsSorted(x) }
+
+// IntSlice, Float64Slice, and StringSlice implement sort.Interface for the
+// corresponding built-in types, matching the legacy sort package wrappers.
+type IntSlice []int
+type Float64Slice []float64
+type StringSlice []string
+type Interface = sort.Interface
+
+func (x IntSlice) Len() int           { return len(x) }
+func (x IntSlice) Less(i, j int) bool { return x[i] < x[j] }
+func (x IntSlice) Swap(i, j int)      { x[i], x[j] = x[j], x[i] }
+func (x IntSlice) Sort()              { SortInterface(x) }
+func (x IntSlice) Search(v int) int   { return SearchInts(x, v) }
+func (x IntSlice) IsSorted() bool     { return IntsAreSorted(x) }
+
+func (x Float64Slice) Len() int             { return len(x) }
+func (x Float64Slice) Less(i, j int) bool   { return float64Less(x[i], x[j]) }
+func (x Float64Slice) Swap(i, j int)        { x[i], x[j] = x[j], x[i] }
+func (x Float64Slice) Sort()                { SortInterface(x) }
+func (x Float64Slice) Search(v float64) int { return SearchFloat64s(x, v) }
+func (x Float64Slice) IsSorted() bool       { return Float64sAreSorted(x) }
+
+func (x StringSlice) Len() int            { return len(x) }
+func (x StringSlice) Less(i, j int) bool  { return x[i] < x[j] }
+func (x StringSlice) Swap(i, j int)       { x[i], x[j] = x[j], x[i] }
+func (x StringSlice) Sort()               { SortInterface(x) }
+func (x StringSlice) Search(v string) int { return SearchStrings(x, v) }
+func (x StringSlice) IsSorted() bool      { return StringsAreSorted(x) }
+
+func float64Less(a, b float64) bool { return a < b || (a != a && b == b) }
 
 func maxDepth(n int) int {
 	depth := 0

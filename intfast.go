@@ -165,7 +165,7 @@ func partitionIntsHoare(x []int, lo, hi, p int) int {
 func partitionInts3(x []int, lo, hi, p int) (int, int) {
 	pv := x[p]
 	x[lo], x[p] = x[p], x[lo]
-	lt, i, gt := lo, lo+1, hi-1
+	lt, i, gt := lo+1, lo+1, hi-1
 	for i <= gt {
 		if x[i] < pv {
 			x[lt], x[i] = x[i], x[lt]
@@ -178,6 +178,8 @@ func partitionInts3(x []int, lo, hi, p int) (int, int) {
 			i++
 		}
 	}
+	lt--
+	x[lo], x[lt] = x[lt], x[lo]
 	return lt, gt + 1
 }
 func insertionInts(x []int, lo, hi int) {

@@ -50,9 +50,21 @@ spb.SortStableFunc(users, func(a, b User) int {
 | `slices.SortStableFunc(x, cmp)` | `spb.SortStableFunc(x, cmp)` |
 | `sort.Slice(x, less)` | `spb.Slice(x, less)` |
 | `sort.SliceStable(x, less)` | `spb.SliceStable(x, less)` |
+| `sort.SliceIsSorted(x, less)` | `spb.SliceIsSorted(x, less)` |
+| `sort.Sort(data)` | `spb.SortInterface(data)` |
+| `sort.Stable(data)` | `spb.Stable(data)` |
+| `sort.IsSorted(data)` | `spb.IsSortedInterface(data)` |
+| `sort.Reverse(data)` | `spb.Reverse(data)` |
+| `sort.Find(n, cmp)` | `spb.Find(n, cmp)` |
 | `sort.Search(n, f)` | `spb.Search(n, f)` |
 | `sort.Ints(x)` | `spb.Ints(x)` |
 | `sort.Strings(x)` | `spb.Strings(x)` |
+| `sort.IntSlice`, `sort.Float64Slice`, `sort.StringSlice` | `spb.IntSlice`, `spb.Float64Slice`, `spb.StringSlice` |
+
+The `sort.Interface` contract is also available as `spb.Interface`. Go does
+not support overloaded functions, and `spb.Sort` is the generic `slices.Sort`
+replacement, so the legacy `sort.Sort(sort.Interface)` entry point is named
+`spb.SortInterface`.
 
 ## Performance notes
 
@@ -65,6 +77,7 @@ spb.SortStableFunc(users, func(a, b User) int {
 Run:
 
 ```bash
+go run ./examples
 go test ./...
 go test -race ./...
 go test -bench=. -benchmem ./...
